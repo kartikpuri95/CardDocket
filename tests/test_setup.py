@@ -53,6 +53,16 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.app.sync(), dict(added=0, alerts=0))              # every mail is handled once
         self.assertTrue(all("newer_than:3d" in q or "newer_than:35d" in q for q in self.g.queries[-2:]), self.g.queries[-2:])
 
+    def test_another_gmail_is_read_from_the_start(self):
+        self.post("/api/setup/gmail", user=fake.USER, password=fake.PASSWORD)
+        self.app.sync()
+        self.app.sync()
+        self.assertIn("newer_than:35d", self.g.queries[-1])
+        with mock.patch("fake.USER", "other@gmail.com"):
+            self.post("/api/setup/gmail", user=fake.USER, password=fake.PASSWORD)
+            self.app.sync()
+        self.assertTrue("newer_than:60d" in self.g.queries[-2] and "newer_than:400d" in self.g.queries[-1], self.g.queries[-2:])
+
     def test_only_reads_and_files_are_private(self):
         self.post("/api/setup/gmail", user=fake.USER, password=fake.PASSWORD)
         self.app.sync()

@@ -1,5 +1,5 @@
 """The cycle: new bank mail -> spends, payments and statement PDFs. Safe to run any time; every mail is handled once."""
-import collections, datetime as dt, os
+import collections, datetime as dt, hashlib, json, os
 import alerts, mail, pdfs, settings, statements
 from store import Store
 
@@ -71,16 +71,18 @@ def unlock(store, guess, say):
 
 def run(db, say=lambda t: None, guess=None):
     store, started, was = Store(db), dt.datetime.now(), settings.load("sync.json")
+    key = settings.read().get("mail")
+    box_id = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]   # another Gmail has a year of its own to read
     try:
         say("Connecting to Gmail")
-        box = mail.connect()
+        box = mail.connect(key)
         try:
-            count = fetch(box, store, (started - dt.datetime.fromisoformat(was["ok"])).days + 3 if was.get("ok") else 0, say)
+            count = fetch(box, store, (started - dt.datetime.fromisoformat(was["ok"])).days + 3 if was.get("ok") and was.get("box") == box_id else 0, say)
         finally:
             box.close()
         read = unlock(store, guess, say)
         store.confirm()
-        settings.save("sync.json", dict(ok=started.isoformat(timespec="seconds"), locked=read["locked"], unread=read["unread"], off=read["off"]))
+        settings.save("sync.json", dict(ok=started.isoformat(timespec="seconds"), box=box_id, locked=read["locked"], unread=read["unread"], off=read["off"]))
         return count
     finally:
         store.db.close()
